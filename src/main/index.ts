@@ -1,110 +1,83 @@
-export type Genre = 'fiction' | 'non-fiction'
-//1
-export interface Book{
-    title: string,
-    author: string,
-    genre: Genre,
-    year?: number | undefined,
+export type Transform<T> = (data: T[]) => T[];
+
+
+export type Where<T> = <K extends keyof T>(
+  key: K,
+  value: T[K]
+) => Transform<T>;
+
+
+export type Sort<T> = <K extends keyof T>(
+  key: K
+) => Transform<T>;
+
+
+export type Group<T, K extends keyof T> = {
+  key: T[K];
+  items: T[];
+};
+
+
+export type GroupBy<T> = <K extends keyof T>(
+  key: K
+) => Transform<Group<T, K>>;
+
+
+export type GroupTransform<T, K extends keyof T> = Transform<Group<T, K>>;
+
+export type Having<T> = <K extends keyof T>(
+  predicate: (group: Group<T, K>) => boolean
+) => GroupTransform<T, K>;
+
+
+export const where: Where<any> =
+  (key, value) =>
+  (data) =>
+    data.filter((item) => item[key] === value);
+
+
+export const sort: Sort<any> =
+  (key) =>
+  (data) =>
+    [...data].sort((a, b) => {
+      const av = a[key];
+      const bv = b[key];
+
+      if (av < bv) return -1;
+      if (av > bv) return 1;
+      return 0;
+    });
+
+
+export const groupBy: GroupBy<any> =
+  (key) =>
+  (data: any[]) => {  
+    const map = data.reduce((acc, item) => {
+      const k = item[key] as any;
+      if (!acc[k]) {
+        acc[k] = {
+          key: item[key],
+          items: [],
+        };
+      }
+      acc[k].items.push(item);
+      return acc;
+    }, {} as Record<string, Group<any, any>>);
+    return Object.values(map);
+  };
+
+
+export const having: Having<any> =
+  (predicate) =>
+  (groups) =>
+    groups.filter(predicate);
+
+type AnyTransform = Transform<any> | GroupTransform<any, any>;
+
+export function query<T>(
+  ...steps: AnyTransform[]
+): Transform<any> {
+  return (data: any[]) => {
+    return steps.reduce((acc, step) => step(acc), data);
+  };
 }
-
-
-export interface User{
-    id: number,
-    name: string,
-    email: string,
-    isActive?: boolean
-}
-
-export const createUser = (
-    id: number,
-    name:string,
-    email:string, 
-    isActive: boolean = true
-): User => {
-
-    return {id, name, email, isActive }
-}
-
-export const createBook = (book: Book): Book => {
-
-    return excludeUndefinedFields(book)
-}
-
-export const excludeUndefinedFields =  <T extends object> (object: T): T =>{
-
-     return Object.fromEntries(
-
-        Object.entries(object)
-
-        .filter(([_,value]) => value !== undefined)
-    ) as T
-}
-
-
-//2
-//перерузки в js нет же?
-export function calculateArea (
-    shape: 'circle' | 'square',
-    radius?: number | undefined, 
-    side?:number | undefined
-
-): number {
-    
-    if (shape === 'circle') {
-        if (radius === undefined) {
-            throw new Error("err");
-        }
-        return getCircleSquare(radius);
-    }
-
-    if (shape === 'square') {
-        if (side === undefined) {
-            throw new Error("err");
-        }
-        return getAreaOfSquare(side);
-    }
-
-    throw new Error("Unknown shape");
- }
-    
-
-function getCircleSquare(radius:number): number{
-    return Math.PI * Math.pow(radius,2)
-}
-
-function getAreaOfSquare(side:number): number{
-    return  side * side
-}
-
-
-
-//3
-type StringFormatter = (str: string, uppercase?: boolean) => string
-
-
-export const capitalizeFirstString : StringFormatter = (str: string): string =>{
-   return str.charAt(0).toUpperCase() + str.slice(1)
-}
-
-export const trimString: StringFormatter = (str:string, uppercase?:boolean): string => {
-
-    const trimStr: string = str.trim()
-
-    return !uppercase ? trimStr : trimStr.toUpperCase()
-}   
-
-
-
-//4
-export interface HasId{
-    
-    id:number
-}
-
-export const findById = <T extends HasId>(items: T[], id: number): T | undefined => {
-
-    return items.find((item) => item.id === id)
-}
-
-
-
