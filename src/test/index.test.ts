@@ -1,54 +1,164 @@
-import { assert, assertType, expect, expectTypeOf, it, test } from 'vitest'
-import { calculateArea, createBook, createUser, findById, type Book, type User } from '../main/index.js'
-import { describe } from 'node:test';
-import Data from '../test/data/data.js'
+import { describe, it, expectTypeOf } from 'vitest';
+import type { DeepReadonly, PickedByType, EventHandlers } from './types';
 
 
-describe("UserBookTest", () => {
+type User = {
+  id: number;
+  name: string;
+  age: number;
+  active: boolean;
+  address: {
+    city: string;
+    zip: number;
+    coords: {
+      lat: number;
+      lng: number;
+    };
+  };
+  tags: string[];
+};
 
-    it('Correct create user', () => {
-         expect(createUser(1,"Misha","da",true)).toStrictEqual(Data.correctUser);
-    })
-
-    it('Incorrect create user', () => {
-         expect(createUser(131,"Mish31a","d31a",true)).not.equal(Data.correctUser);
-    })
-
-    it('Correct create book with year', () => {
-         expect(createBook(Data.correctBookWithYear)).toStrictEqual(Data.correctBookWithYear);
-    })  
-
-    it('correct create book with year', () => {
-         expect(createBook(Data.correctBookWithoutYear)).toStrictEqual(Data.expectedBookWithYearUndefined);
-    })
-
-    it("Type User tests" , () => {
-        assertType<User>(createUser(1,"Misha","da",true))
-    })
+type AppEvents = {
+  click: MouseEvent;
+  change: InputEvent;
+  submit: SubmitEvent;
+};
 
 
-    it('Calculate circle area сorrect', () => {
-        const radius = 2;
-        const expected = Math.PI * 4;
-        expect(calculateArea('circle', radius)).toBeCloseTo(expected);
-    });
 
-    it('Calculate square area correct', () => {
-        const side = 5;
-        const expected = 25; 
-        expect(calculateArea('square', undefined, side)).toBe(expected);
-    });
+describe('DeepReadonly', () => {
+  it('делает верхний уровень readonly', () => {
+    type R = DeepReadonly<User>;
 
-    it('Find item by ID', () => {
-        const items = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }];
-        const found = findById(items, 2);
-        expect(found).toEqual({ id: 2, name: 'B' });
-    });
+    expectTypeOf<R['id']>().toEqualTypeOf<number>();
+    expectTypeOf<R['name']>().toEqualTypeOf<string>();
+    expectTypeOf<R['active']>().toEqualTypeOf<boolean>();
+  });
 
-    it('Return undefined if ID not found', () => {
-        const items = [{ id: 1, name: 'A' }];
-        const found = findById(items, 999);
-        expect(found).toBeUndefined();
-    });
+  it('рекурсивно делает вложенный объект readonly', () => {
+    type R = DeepReadonly<User>;
 
-})
+    expectTypeOf<R['address']['city']>().toEqualTypeOf<string>();
+    expectTypeOf<R['address']['zip']>().toEqualTypeOf<number>();
+    expectTypeOf<R['address']['coords']['lat']>().toEqualTypeOf<number>();
+  });
+
+  it('делает массив ReadonlyArray', () => {
+    type R = DeepReadonly<User>;
+
+    expectTypeOf<R['tags']>().toEqualTypeOf<ReadonlyArray<string>>();
+  });
+
+  it('примитив остаётся примитивом', () => {
+    expectTypeOf<DeepReadonly<string>>().toEqualTypeOf<string>();
+    expectTypeOf<DeepReadonly<number>>().toEqualTypeOf<number>();
+    expectTypeOf<DeepReadonly<boolean>>().toEqualTypeOf<boolean>();
+  });
+
+  it('не совместим с мутабельным вложенным типом', () => {
+    type R = DeepReadonly<User>;
+
+
+    expectTypeOf<R['address']['coords']>().not.toEqualTypeOf<{
+      lat: number;
+      lng: number;
+    }>();
+  });
+});
+
+
+describe('PickedByType', () => {
+  it('выбирает только строковые поля', () => {
+    type OnlyStrings = PickedByType<User, string>;
+
+    expectTypeOf<OnlyStrings>().toEqualTypeOf<{
+      name: string;
+    }>();
+  });
+
+  it('выбирает только числовые поля', () => {
+    type OnlyNumbers = PickedByType<User, number>;
+
+    expectTypeOf<OnlyNumbers>().toEqualTypeOf<{
+      id: number;
+      age: number;
+    }>();
+  });
+
+  it('выбирает только булевые поля', () => {
+    type OnlyBooleans = PickedByType<User, boolean>;
+
+    expectTypeOf<OnlyBooleans>().toEqualTypeOf<{
+      active: boolean;
+    }>();
+  });
+
+  it('возвращает пустой объект если тип не совпадает ни с одним полем', () => {
+    type Nothing = PickedByType<User, symbol>;
+
+    expectTypeOf<Nothing>().toEqualTypeOf<Record<never, never>>();
+  });
+
+  it('работает с union-типами', () => {
+    type Mixed = PickedByType<User, string | number>;
+
+    expectTypeOf<Mixed>().toEqualTypeOf<{
+      id: number;
+      age: number;
+      name: string;
+    }>();
+  });
+});
+
+
+describe('EventHandlers', () => {
+  it('генерирует onEventName ключи с заглавной буквы', () => {
+    type Handlers = EventHandlers<AppEvents>;
+
+    expectTypeOf<Handlers>().toHaveProperty('onClick');
+    expectTypeOf<Handlers>().toHaveProperty('onChange');
+    expectTypeOf<Handlers>().toHaveProperty('onSubmit');
+  });
+
+  it('каждый обработчик принимает правильный тип события', () => {
+    type Handlers = EventHandlers<AppEvents>;
+
+    expectTypeOf<Handlers['onClick']>().toEqualTypeOf<
+      (event: MouseEvent) => void
+    >();
+    expectTypeOf<Handlers['onChange']>().toEqualTypeOf<
+      (event: InputEvent) => void
+    >();
+    expectTypeOf<Handlers['onSubmit']>().toEqualTypeOf<
+      (event: SubmitEvent) => void
+    >();
+  });
+
+  it('возвращает void из обработчика', () => {
+    type Handlers = EventHandlers<AppEvents>;
+
+    expectTypeOf<Handlers['onClick']>().returns.toEqualTypeOf<void>();
+  });
+
+  it('исходные ключи без on не присутствуют', () => {
+    type Handlers = EventHandlers<AppEvents>;
+
+
+    type _test = Handlers['click'];
+  });
+
+  it('работает с кастомными событиями', () => {
+    type CustomEvents = {
+      resize: { width: number; height: number };
+      close: null;
+    };
+    type Handlers = EventHandlers<CustomEvents>;
+
+    expectTypeOf<Handlers['onResize']>().toEqualTypeOf<
+      (event: { width: number; height: number }) => void
+    >();
+    expectTypeOf<Handlers['onClose']>().toEqualTypeOf<
+      (event: null) => void
+    >();
+  });
+});
